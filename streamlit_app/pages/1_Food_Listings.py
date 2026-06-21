@@ -1,7 +1,7 @@
 import streamlit as st
 import pandas as pd
 
-from db_connection import get_connection
+from data_loader import food
 
 st.set_page_config(
     page_title="Food Listings",
@@ -11,22 +11,7 @@ st.set_page_config(
 
 st.title("🍱 Food Listings")
 
-conn = get_connection()
-
-query = """
-SELECT
-    Food_ID,
-    Food_Name,
-    Quantity,
-    FORMAT(Expiry_Date,'yyyy-MM-dd') AS Expiry_Date,
-    Provider_Type,
-    Location,
-    Food_Type,
-    Meal_Type
-FROM Food_Listings
-"""
-
-food_df = pd.read_sql(query, conn)
+food_df = food.copy()
 
 # =====================================
 # FILTER SECTION
@@ -39,25 +24,25 @@ col1, col2, col3, col4 = st.columns(4)
 with col1:
     city_filter = st.selectbox(
         "City",
-        ["All"] + sorted(food_df["Location"].unique().tolist())
+        ["All"] + sorted(food_df["Location"].unique())
     )
 
 with col2:
     food_filter = st.selectbox(
         "Food Type",
-        ["All"] + sorted(food_df["Food_Type"].unique().tolist())
+        ["All"] + sorted(food_df["Food_Type"].unique())
     )
 
 with col3:
     meal_filter = st.selectbox(
         "Meal Type",
-        ["All"] + sorted(food_df["Meal_Type"].unique().tolist())
+        ["All"] + sorted(food_df["Meal_Type"].unique())
     )
 
 with col4:
     provider_filter = st.selectbox(
         "Provider Type",
-        ["All"] + sorted(food_df["Provider_Type"].unique().tolist())
+        ["All"] + sorted(food_df["Provider_Type"].unique())
     )
 
 search_food = st.text_input(
@@ -93,16 +78,18 @@ if provider_filter != "All":
 if search_food:
     filtered_df = filtered_df[
         filtered_df["Food_Name"]
-        .str.contains(search_food,
-                      case=False,
-                      na=False)
+        .str.contains(
+            search_food,
+            case=False,
+            na=False
+        )
     ]
 
 # =====================================
-# KPI SECTION
+# KPI CARDS
 # =====================================
 
-colA, colB = st.columns(2)
+colA, colB, colC = st.columns(3)
 
 with colA:
     st.metric(
@@ -114,9 +101,17 @@ with colB:
     st.metric(
         "Total Quantity",
         int(filtered_df["Quantity"].sum())
-        if len(filtered_df) > 0
-        else 0
+        if len(filtered_df) > 0 else 0
     )
+
+with colC:
+    st.metric(
+        "Average Quantity",
+        round(filtered_df["Quantity"].mean(), 2)
+        if len(filtered_df) > 0 else 0
+    )
+
+st.divider()
 
 # =====================================
 # TABLE
@@ -126,7 +121,12 @@ st.subheader("📋 Available Food Listings")
 
 st.dataframe(
     filtered_df,
-    use_container_width=True
+    use_container_width=True,
+    height=500
+)
+
+st.caption(
+    f"Showing {len(filtered_df)} records"
 )
 
 # =====================================

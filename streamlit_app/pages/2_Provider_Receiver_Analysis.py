@@ -2,7 +2,7 @@ import streamlit as st
 import pandas as pd
 import plotly.express as px
 
-from db_connection import get_connection
+from data_loader import providers, receivers, food
 
 st.set_page_config(
     page_title="Provider Receiver Analysis",
@@ -12,24 +12,24 @@ st.set_page_config(
 
 st.title("📊 Provider & Receiver Analysis")
 
-conn = get_connection()
-
 # =====================================
 # KPI SECTION
 # =====================================
 
-provider_count = pd.read_sql(
-    "SELECT COUNT(*) AS cnt FROM Providers",
-    conn
-).iloc[0]["cnt"]
+provider_count = len(providers)
+receiver_count = len(receivers)
 
-receiver_count = pd.read_sql(
-    "SELECT COUNT(*) AS cnt FROM Receivers",
-    conn
-).iloc[0]["cnt"]
+top_provider = (
+    providers["Type"]
+    .value_counts()
+    .idxmax()
+)
 
-top_provider = "Supermarket"
-top_receiver = "NGO"
+top_receiver = (
+    receivers["Type"]
+    .value_counts()
+    .idxmax()
+)
 
 k1, k2, k3, k4 = st.columns(4)
 
@@ -48,48 +48,43 @@ with k4:
 st.divider()
 
 # =====================================
-# PROVIDER ANALYSIS
+# PROVIDER DISTRIBUTION
 # =====================================
 
-provider_query = """
-SELECT
-    Type,
-    COUNT(*) AS Provider_Count
-FROM Providers
-GROUP BY Type
-ORDER BY Provider_Count DESC
-"""
-
-provider_df = pd.read_sql(
-    provider_query,
-    conn
+provider_df = (
+    providers["Type"]
+    .value_counts()
+    .reset_index()
 )
 
-receiver_query = """
-SELECT
-    Type,
-    COUNT(*) AS Receiver_Count
-FROM Receivers
-GROUP BY Type
-ORDER BY Receiver_Count DESC
-"""
+provider_df.columns = [
+    "Type",
+    "Provider_Count"
+]
 
-receiver_df = pd.read_sql(
-    receiver_query,
-    conn
+receiver_df = (
+    receivers["Type"]
+    .value_counts()
+    .reset_index()
 )
+
+receiver_df.columns = [
+    "Type",
+    "Receiver_Count"
+]
 
 left, right = st.columns(2)
 
 with left:
 
-    st.subheader("Provider Type Distribution")
+    st.subheader("🏢 Provider Type Distribution")
 
     fig1 = px.bar(
         provider_df,
         x="Type",
         y="Provider_Count",
-        text_auto=True
+        text_auto=True,
+        color="Provider_Count"
     )
 
     st.plotly_chart(
@@ -99,13 +94,14 @@ with left:
 
 with right:
 
-    st.subheader("Receiver Type Distribution")
+    st.subheader("🤝 Receiver Type Distribution")
 
     fig2 = px.bar(
         receiver_df,
         x="Type",
         y="Receiver_Count",
-        text_auto=True
+        text_auto=True,
+        color="Receiver_Count"
     )
 
     st.plotly_chart(
@@ -119,21 +115,32 @@ st.divider()
 # TOP PROVIDERS
 # =====================================
 
-top_provider_query = """
-SELECT TOP 10
-    p.Name,
-    SUM(f.Quantity) AS Total_Quantity
-FROM Providers p
-JOIN Food_Listings f
-    ON p.Provider_ID = f.Provider_ID
-GROUP BY p.Name
-ORDER BY Total_Quantity DESC
-"""
-
-top_provider_df = pd.read_sql(
-    top_provider_query,
-    conn
+top_provider_df = (
+    food.groupby("Provider_ID")["Quantity"]
+    .sum()
+    .reset_index()
 )
+
+top_provider_df = top_provider_df.merge(
+    providers[["Provider_ID", "Name"]],
+    on="Provider_ID"
+)
+
+top_provider_df = (
+    top_provider_df[
+        ["Name", "Quantity"]
+    ]
+    .sort_values(
+        by="Quantity",
+        ascending=False
+    )
+    .head(10)
+)
+
+top_provider_df.columns = [
+    "Name",
+    "Total_Quantity"
+]
 
 st.subheader(
     "🏆 Top 10 Providers by Quantity Donated"
@@ -143,7 +150,8 @@ fig3 = px.bar(
     top_provider_df,
     x="Name",
     y="Total_Quantity",
-    text_auto=True
+    text_auto=True,
+    color="Total_Quantity"
 )
 
 st.plotly_chart(
@@ -153,12 +161,9 @@ st.plotly_chart(
 
 st.dataframe(
     top_provider_df,
-    use_container_width=True
+    use_container_width=True,
+    height=350
 )
-
-# =====================================
-# DOWNLOAD BUTTON
-# =====================================
 
 csv = top_provider_df.to_csv(
     index=False
@@ -174,17 +179,24 @@ st.download_button(
 st.divider()
 
 # =====================================
-# BUSINESS INSIGHTS
+# INSIGHTS
 # =====================================
 
 st.subheader("📌 Business Insights")
 
-st.info("""
-• Supermarkets are the largest provider category with 262 providers.
+st.success(
+    f"""
+    • Largest Provider Category: {top_provider}
 
-• NGOs are the largest receiver category with 274 receivers.
+    • Largest Receiver Category: {top_receiver}
 
-• Miller Inc is the highest contributing provider.
+    • Highest Contributing Provider:
+      {top_provider_df.iloc[0]['Name']}
 
-• Food distribution is supported by a balanced mix of provider and receiver categories.
-""")
+    • Total Providers:
+      {provider_count}
+
+    • Total Receivers:
+      {receiver_count}
+    """
+)

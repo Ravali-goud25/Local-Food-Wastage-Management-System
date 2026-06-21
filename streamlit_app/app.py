@@ -1,19 +1,17 @@
 import streamlit as st
-import pandas as pd
 
-from db_connection import get_connection
+from data_loader import (
+    providers,
+    receivers,
+    food,
+    claims
+)
 
 st.set_page_config(
     page_title="Local Food Wastage Management System",
     page_icon="🍱",
     layout="wide"
 )
-
-conn = get_connection()
-
-# =========================
-# TITLE
-# =========================
 
 st.title("🍱 Local Food Wastage Management System")
 
@@ -25,61 +23,26 @@ helping reduce food wastage and improve food accessibility
 through data-driven decision making.
 """)
 
-# =========================
-# KPI SECTION
-# =========================
-
-provider_count = pd.read_sql(
-    "SELECT COUNT(*) AS cnt FROM Providers",
-    conn
-).iloc[0]["cnt"]
-
-receiver_count = pd.read_sql(
-    "SELECT COUNT(*) AS cnt FROM Receivers",
-    conn
-).iloc[0]["cnt"]
-
-food_count = pd.read_sql(
-    "SELECT COUNT(*) AS cnt FROM Food_Listings",
-    conn
-).iloc[0]["cnt"]
-
-claims_count = pd.read_sql(
-    "SELECT COUNT(*) AS cnt FROM Claims",
-    conn
-).iloc[0]["cnt"]
+provider_count = len(providers)
+receiver_count = len(receivers)
+food_count = len(food)
+claims_count = len(claims)
 
 col1, col2, col3, col4 = st.columns(4)
 
 with col1:
-    st.metric(
-        "Providers",
-        provider_count
-    )
+    st.metric("Providers", provider_count)
 
 with col2:
-    st.metric(
-        "Receivers",
-        receiver_count
-    )
+    st.metric("Receivers", receiver_count)
 
 with col3:
-    st.metric(
-        "Food Listings",
-        food_count
-    )
+    st.metric("Food Listings", food_count)
 
 with col4:
-    st.metric(
-        "Claims",
-        claims_count
-    )
+    st.metric("Claims", claims_count)
 
 st.divider()
-
-# =========================
-# PROJECT OVERVIEW
-# =========================
 
 left, right = st.columns([2, 1])
 
@@ -131,19 +94,11 @@ with right:
 
 st.divider()
 
-# =========================
-# DATABASE STATUS
-# =========================
+st.subheader("🗄 Application Status")
 
-st.subheader("🗄 Database Status")
-
-st.success("Connected Successfully to SQL Server (FoodWasteDB)")
+st.success("Data Loaded Successfully")
 
 st.divider()
-
-# =========================
-# FOOTER
-# =========================
 
 st.caption(
     "Built using Python, Pandas, SQL Server, PyODBC, SQLAlchemy and Streamlit"

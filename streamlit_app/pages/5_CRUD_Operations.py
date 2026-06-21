@@ -1,7 +1,10 @@
 import streamlit as st
 import pandas as pd
 
-from db_connection import get_connection
+from data_loader import (
+    providers,
+    food
+)
 
 st.set_page_config(
     page_title="CRUD Operations",
@@ -11,24 +14,7 @@ st.set_page_config(
 
 st.title("🛠 Food Listings CRUD Operations")
 
-conn = get_connection()
-cursor = conn.cursor()
-
-# =====================================
-# PROVIDER DATA
-# =====================================
-
-provider_df = pd.read_sql(
-    """
-    SELECT
-        Provider_ID,
-        Name,
-        Type
-    FROM Providers
-    ORDER BY Name
-    """,
-    conn
-)
+CSV_PATH = "../Data/food_listings_data.csv"
 
 provider_dict = {
     f"{row['Provider_ID']} - {row['Name']}":
@@ -36,7 +22,7 @@ provider_dict = {
         row["Provider_ID"],
         row["Type"]
     )
-    for _, row in provider_df.iterrows()
+    for _, row in providers.iterrows()
 }
 
 tabs = st.tabs(
@@ -54,12 +40,12 @@ tabs = st.tabs(
 
 with tabs[0]:
 
-    st.subheader("Add New Food Listing")
+    st.subheader("➕ Add New Food Listing")
 
-    food_id = st.number_input(
-        "Food ID",
-        min_value=1001,
-        step=1
+    next_id = int(food["Food_ID"].max()) + 1
+
+    st.info(
+        f"Next Available Food ID: {next_id}"
     )
 
     food_name = st.text_input(
@@ -88,10 +74,6 @@ with tabs[0]:
         selected_provider
     ][1]
 
-    st.info(
-        f"Provider Type: {provider_type}"
-    )
-
     location = st.text_input(
         "Location"
     )
@@ -115,48 +97,54 @@ with tabs[0]:
         ]
     )
 
-    if st.button("Add Food Listing"):
+    if st.button(
+        "Add Food Listing"
+    ):
 
-        try:
+        new_row = pd.DataFrame({
 
-            cursor.execute(
-                """
-                INSERT INTO Food_Listings
-                (
-                    Food_ID,
-                    Food_Name,
-                    Quantity,
-                    Expiry_Date,
-                    Provider_ID,
-                    Provider_Type,
-                    Location,
-                    Food_Type,
-                    Meal_Type
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    food_id,
-                    food_name,
-                    quantity,
-                    expiry_date,
-                    provider_id,
-                    provider_type,
-                    location,
-                    food_type,
-                    meal_type
-                )
-            )
+            "Food_ID":
+            [next_id],
 
-            conn.commit()
+            "Food_Name":
+            [food_name],
 
-            st.success(
-                "Food Listing Added Successfully"
-            )
+            "Quantity":
+            [quantity],
 
-        except Exception as e:
+            "Expiry_Date":
+            [expiry_date],
 
-            st.error(str(e))
+            "Provider_ID":
+            [provider_id],
+
+            "Provider_Type":
+            [provider_type],
+
+            "Location":
+            [location],
+
+            "Food_Type":
+            [food_type],
+
+            "Meal_Type":
+            [meal_type]
+
+        })
+
+        updated_food = pd.concat(
+            [food, new_row],
+            ignore_index=True
+        )
+
+        updated_food.to_csv(
+            CSV_PATH,
+            index=False
+        )
+
+        st.success(
+            "Food Listing Added Successfully"
+        )
 
 # =====================================
 # READ
@@ -164,32 +152,32 @@ with tabs[0]:
 
 with tabs[1]:
 
-    st.subheader("View Food Listings")
-
-    record_limit = st.selectbox(
-        "Number of Records",
-        [10, 50, 100, 500, 1000]
+    st.subheader(
+        "📖 View Food Listings"
     )
 
-    query = f"""
-    SELECT TOP {record_limit}
-        *
-    FROM Food_Listings
-    ORDER BY Food_ID
-    """
-
-    df = pd.read_sql(
-        query,
-        conn
+    search_id = st.text_input(
+        "Search Food ID (optional)"
     )
+
+    display_df = food.copy()
+
+    if search_id:
+
+        display_df = display_df[
+            display_df["Food_ID"]
+            .astype(str)
+            .str.contains(search_id)
+        ]
 
     st.dataframe(
-        df,
-        use_container_width=True
+        display_df,
+        use_container_width=True,
+        height=500
     )
 
-    st.write(
-        f"Showing {len(df)} records"
+    st.success(
+        f"Showing {len(display_df)} Records"
     )
 
 # =====================================
@@ -199,68 +187,57 @@ with tabs[1]:
 with tabs[2]:
 
     st.subheader(
-        "Update Food Quantity"
+        "✏️ Update Food Quantity"
     )
 
     update_id = st.number_input(
         "Food ID",
         min_value=1,
-        key="update_id"
+        step=1
     )
 
-    if st.button(
-        "Search Food",
-        key="search_food"
-    ):
+    record = food[
+        food["Food_ID"] == update_id
+    ]
 
-        search_df = pd.read_sql(
-            f"""
-            SELECT *
-            FROM Food_Listings
-            WHERE Food_ID = {update_id}
-            """,
-            conn
+    if len(record) > 0:
+
+        st.dataframe(
+            record,
+            use_container_width=True
         )
 
-        if len(search_df) > 0:
-
-            st.dataframe(
-                search_df,
-                use_container_width=True
-            )
-
-        else:
-
-            st.warning(
-                "Food ID not found"
-            )
-
-    new_quantity = st.number_input(
-        "New Quantity",
-        min_value=1,
-        key="new_qty"
-    )
-
-    if st.button(
-        "Update Quantity"
-    ):
-
-        cursor.execute(
-            """
-            UPDATE Food_Listings
-            SET Quantity = ?
-            WHERE Food_ID = ?
-            """,
-            (
-                new_quantity,
-                update_id
+        new_quantity = st.number_input(
+            "New Quantity",
+            min_value=1,
+            value=int(
+                record.iloc[0]["Quantity"]
             )
         )
 
-        conn.commit()
+        if st.button(
+            "Update Quantity"
+        ):
 
-        st.success(
-            "Quantity Updated Successfully"
+            food.loc[
+                food["Food_ID"]
+                == update_id,
+                "Quantity"
+            ] = new_quantity
+
+            food.to_csv(
+                CSV_PATH,
+                index=False
+            )
+
+            st.success(
+                "Quantity Updated Successfully"
+            )
+
+    else:
+
+        st.warning(
+            "Food ID Not Found"
         )
 
 # =====================================
@@ -270,69 +247,58 @@ with tabs[2]:
 with tabs[3]:
 
     st.subheader(
-        "Delete Food Listing"
+        "🗑 Delete Food Listing"
     )
 
     delete_id = st.number_input(
-        "Food ID",
+        "Food ID to Delete",
         min_value=1,
-        key="delete_id"
+        step=1
     )
 
-    if st.button(
-        "Preview Record"
-    ):
+    delete_record = food[
+        food["Food_ID"] == delete_id
+    ]
 
-        preview_df = pd.read_sql(
-            f"""
-            SELECT *
-            FROM Food_Listings
-            WHERE Food_ID = {delete_id}
-            """,
-            conn
+    if len(delete_record) > 0:
+
+        st.dataframe(
+            delete_record,
+            use_container_width=True
         )
 
-        if len(preview_df) > 0:
+        confirm = st.checkbox(
+            "I Confirm Deletion"
+        )
 
-            st.dataframe(
-                preview_df,
-                use_container_width=True
-            )
+        if st.button(
+            "Delete Record"
+        ):
 
-        else:
+            if confirm:
 
-            st.warning(
-                "Food ID not found"
-            )
+                updated_food = food[
+                    food["Food_ID"]
+                    != delete_id
+                ]
 
-    confirm_delete = st.checkbox(
-        "I confirm deletion"
-    )
-
-    if st.button(
-        "Delete Record"
-    ):
-
-        if confirm_delete:
-
-            cursor.execute(
-                """
-                DELETE FROM Food_Listings
-                WHERE Food_ID = ?
-                """,
-                (
-                    delete_id,
+                updated_food.to_csv(
+                    CSV_PATH,
+                    index=False
                 )
-            )
 
-            conn.commit()
+                st.success(
+                    "Record Deleted Successfully"
+                )
 
-            st.success(
-                "Record Deleted Successfully"
-            )
+            else:
 
-        else:
+                st.warning(
+                    "Please Confirm Deletion"
+                )
 
-            st.warning(
-                "Please confirm deletion first"
-            )
+    else:
+
+        st.warning(
+            "Food ID Not Found"
+        )

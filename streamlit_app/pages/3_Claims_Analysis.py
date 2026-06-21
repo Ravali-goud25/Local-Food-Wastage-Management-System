@@ -2,7 +2,7 @@ import streamlit as st
 import pandas as pd
 import plotly.express as px
 
-from db_connection import get_connection
+from data_loader import food, claims, receivers
 
 st.set_page_config(
     page_title="Claims Analysis",
@@ -12,41 +12,37 @@ st.set_page_config(
 
 st.title("📋 Claims Analysis Dashboard")
 
-conn = get_connection()
-
 # =====================================
-# CLAIM STATUS DATA
+# CLAIM STATUS ANALYSIS
 # =====================================
 
-status_query = """
-SELECT
-    Status,
-    COUNT(*) AS Total_Claims
-FROM Claims
-GROUP BY Status
-"""
-
-status_df = pd.read_sql(
-    status_query,
-    conn
+status_df = (
+    claims["Status"]
+    .value_counts()
+    .reset_index()
 )
 
-total_claims = status_df["Total_Claims"].sum()
+status_df.columns = [
+    "Status",
+    "Total_Claims"
+]
 
-completed = status_df[
-    status_df["Status"] == "Completed"
-]["Total_Claims"].sum()
+total_claims = len(claims)
 
-pending = status_df[
-    status_df["Status"] == "Pending"
-]["Total_Claims"].sum()
+completed = (
+    claims["Status"] == "Completed"
+).sum()
 
-cancelled = status_df[
-    status_df["Status"] == "Cancelled"
-]["Total_Claims"].sum()
+pending = (
+    claims["Status"] == "Pending"
+).sum()
+
+cancelled = (
+    claims["Status"] == "Cancelled"
+).sum()
 
 success_rate = round(
-    (completed / total_claims) * 100,
+    completed / total_claims * 100,
     2
 )
 
@@ -83,20 +79,20 @@ with k4:
 st.divider()
 
 # =====================================
-# STATUS CHARTS
+# STATUS VISUALIZATION
 # =====================================
 
 left, right = st.columns(2)
 
 with left:
 
-    st.subheader("Claim Status Distribution")
+    st.subheader("🥧 Claim Status Distribution")
 
     fig1 = px.pie(
         status_df,
         names="Status",
         values="Total_Claims",
-        hole=0.4
+        hole=0.5
     )
 
     st.plotly_chart(
@@ -106,13 +102,14 @@ with left:
 
 with right:
 
-    st.subheader("Claim Status Counts")
+    st.subheader("📊 Claim Status Counts")
 
     fig2 = px.bar(
         status_df,
         x="Status",
         y="Total_Claims",
-        text_auto=True
+        text_auto=True,
+        color="Total_Claims"
     )
 
     st.plotly_chart(
@@ -126,20 +123,19 @@ st.divider()
 # FOOD TYPE CLAIMS
 # =====================================
 
-food_query = """
-SELECT
-    f.Food_Type,
-    COUNT(*) AS Total_Claims
-FROM Claims c
-JOIN Food_Listings f
-    ON c.Food_ID = f.Food_ID
-GROUP BY f.Food_Type
-ORDER BY Total_Claims DESC
-"""
+food_claims = claims.merge(
+    food[["Food_ID", "Food_Type"]],
+    on="Food_ID"
+)
 
-food_df = pd.read_sql(
-    food_query,
-    conn
+food_df = (
+    food_claims.groupby("Food_Type")
+    .size()
+    .reset_index(name="Total_Claims")
+    .sort_values(
+        by="Total_Claims",
+        ascending=False
+    )
 )
 
 st.subheader("🥗 Most Claimed Food Types")
@@ -148,7 +144,8 @@ fig3 = px.bar(
     food_df,
     x="Food_Type",
     y="Total_Claims",
-    text_auto=True
+    text_auto=True,
+    color="Total_Claims"
 )
 
 st.plotly_chart(
@@ -160,20 +157,19 @@ st.plotly_chart(
 # MEAL TYPE CLAIMS
 # =====================================
 
-meal_query = """
-SELECT
-    f.Meal_Type,
-    COUNT(*) AS Total_Claims
-FROM Claims c
-JOIN Food_Listings f
-    ON c.Food_ID = f.Food_ID
-GROUP BY f.Meal_Type
-ORDER BY Total_Claims DESC
-"""
+meal_claims = claims.merge(
+    food[["Food_ID", "Meal_Type"]],
+    on="Food_ID"
+)
 
-meal_df = pd.read_sql(
-    meal_query,
-    conn
+meal_df = (
+    meal_claims.groupby("Meal_Type")
+    .size()
+    .reset_index(name="Total_Claims")
+    .sort_values(
+        by="Total_Claims",
+        ascending=False
+    )
 )
 
 st.subheader("🍽 Most Claimed Meal Types")
@@ -182,7 +178,8 @@ fig4 = px.bar(
     meal_df,
     x="Meal_Type",
     y="Total_Claims",
-    text_auto=True
+    text_auto=True,
+    color="Total_Claims"
 )
 
 st.plotly_chart(
@@ -196,20 +193,19 @@ st.divider()
 # RECEIVER ANALYSIS
 # =====================================
 
-receiver_query = """
-SELECT
-    r.Type,
-    COUNT(*) AS Total_Claims
-FROM Claims c
-JOIN Receivers r
-    ON c.Receiver_ID = r.Receiver_ID
-GROUP BY r.Type
-ORDER BY Total_Claims DESC
-"""
+receiver_claims = claims.merge(
+    receivers[["Receiver_ID", "Type"]],
+    on="Receiver_ID"
+)
 
-receiver_df = pd.read_sql(
-    receiver_query,
-    conn
+receiver_df = (
+    receiver_claims.groupby("Type")
+    .size()
+    .reset_index(name="Total_Claims")
+    .sort_values(
+        by="Total_Claims",
+        ascending=False
+    )
 )
 
 st.subheader("🏢 Receiver Category Analysis")
@@ -218,7 +214,8 @@ fig5 = px.bar(
     receiver_df,
     x="Type",
     y="Total_Claims",
-    text_auto=True
+    text_auto=True,
+    color="Total_Claims"
 )
 
 st.plotly_chart(
@@ -228,18 +225,17 @@ st.plotly_chart(
 
 st.dataframe(
     receiver_df,
-    use_container_width=True
+    use_container_width=True,
+    height=300
 )
 
-# =====================================
-# DOWNLOAD REPORT
-# =====================================
-
-csv = receiver_df.to_csv(index=False)
+csv = receiver_df.to_csv(
+    index=False
+)
 
 st.download_button(
-    label="📥 Download Claims Report",
-    data=csv,
+    "📥 Download Claims Report",
+    csv,
     file_name="claims_analysis.csv",
     mime="text/csv"
 )
@@ -250,9 +246,13 @@ st.divider()
 # BUSINESS INSIGHTS
 # =====================================
 
+most_food = food_df.iloc[0]["Food_Type"]
+most_meal = meal_df.iloc[0]["Meal_Type"]
+top_receiver = receiver_df.iloc[0]["Type"]
+
 st.subheader("📌 Business Insights")
 
-st.info(f"""
+st.success(f"""
 • Total Claims Processed: {total_claims}
 
 • Completed Claims: {completed}
@@ -263,9 +263,9 @@ st.info(f"""
 
 • Claim Success Rate: {success_rate}%
 
-• Most Claimed Food Type: Vegetarian
+• Most Claimed Food Type: {most_food}
 
-• Most Claimed Meal Type: Breakfast
+• Most Claimed Meal Type: {most_meal}
 
-• NGOs are the most active receiver category.
+• Most Active Receiver Category: {top_receiver}
 """)
